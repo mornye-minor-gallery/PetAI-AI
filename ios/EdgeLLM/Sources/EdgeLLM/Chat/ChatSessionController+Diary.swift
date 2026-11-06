@@ -69,7 +69,7 @@ extension ChatSessionController {
             }
             defer { heartbeat.cancel() }
             let output = try await runtime.generateDiary(
-                systemPrompt: DailyDiaryPrompt.system, userMessage: input)
+                characterID: DialogueCharacterID(characterID), systemPrompt: DailyDiaryPrompt.system, userMessage: input)
             guard let draft = DailyDiaryDraft.parse(output) else { throw DailyDiaryError.invalidDraft }
             let stored = try await memoryService.insertDiaryIfAbsent(
                 characterID: characterID, localDate: day.key, draft: draft)

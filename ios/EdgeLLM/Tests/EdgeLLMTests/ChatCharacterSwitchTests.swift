@@ -46,6 +46,34 @@ final class ChatCharacterSwitchTests: XCTestCase {
         XCTAssertEqual(try fixture.store.load()?.chatTurns.last?.requestID, "after")
     }
 
+    /// The runtime restores and saves a session's KV checkpoint for the character its conversation
+    /// was started for, so the owner must change exactly where the conversation does.
+    func testEachConversationIsStartedForItsCharacter() async throws {
+        let fixture = try ChatControllerFixture()
+        defer { fixture.remove() }
+        await fixture.controller.initialize()
+        await fixture.controller.activateCharacter("lucia")
+        await fixture.controller.activateCharacter("test")
+        // Activating the current character keeps its conversation and its checkpoint.
+        await fixture.controller.activateCharacter("test")
+        let owners = await fixture.runtime.startedConversations.map { $0.characterID?.value }
+        XCTAssertEqual(owners, ["test", "lucia", "test"])
+    }
+
+    /// A failed switch has already started the new character's conversation; the recovery must start
+    /// the previous character's again before any of its turns can be saved.
+    func testRecoveryFromFailedSwitchStartsThePreviousCharactersConversation() async throws {
+        let fixture = try ChatControllerFixture()
+        defer { fixture.remove() }
+        await fixture.controller.initialize()
+        await fixture.runtime.failPreparation(with: RuntimeError.runtimeBusy)
+        await fixture.controller.activateCharacter("lucia")
+        await fixture.runtime.clearPreparationFailure()
+        await fixture.controller.initialize()
+        let owners = await fixture.runtime.startedConversations.map { $0.characterID?.value }
+        XCTAssertEqual(owners, ["test", "lucia", "test"])
+    }
+
     func testFailedSwitchKeepsPreviousCharacterAvailableForRecovery() async throws {
         let fixture = try ChatControllerFixture()
         defer { fixture.remove() }

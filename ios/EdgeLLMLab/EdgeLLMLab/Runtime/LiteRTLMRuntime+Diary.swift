@@ -22,9 +22,9 @@ extension LiteRTLMRuntime {
             userPrompt: userMessage, thinkingEnabled: false).totalTokens
     }
 
-    func generateDiary(systemPrompt: String, userMessage: String) async throws -> String {
+    func generateDiary(characterID: DialogueCharacterID, systemPrompt: String, userMessage: String) async throws -> String {
         try requireNativeIdle()
-        guard let engine, let modelIdentity = checkpointModelIdentity else {
+        guard let engine, let modelIdentity = checkpointModelIdentity, let checkpointSlot else {
             throw RuntimeError.modelNotPrepared
         }
         let generationID = UUID()
@@ -41,7 +41,7 @@ extension LiteRTLMRuntime {
                 temperature: sampling.temperature)
             let session = try await engine.createCachedSession(sampler: sampler, maxOutputTokens: 384)
             activeNativeConversation = session
-            let store = try makeDiaryCheckpointStore()
+            let store = try checkpointSlot.diaryPrefix(of: characterID)
             let promptDigest = SHA256.hash(data: Data(systemPrompt.utf8)).map { String(format: "%02x", $0) }.joined()
             let identity = KVCheckpointStore.identity(modelIdentity: modelIdentity,
                 contextTokens: slmConfiguration.dialogueBudget.contextTokens,
@@ -79,9 +79,5 @@ extension LiteRTLMRuntime {
             if wasCancelled { throw RuntimeError.generationCancelled }
             throw error
         }
-    }
-
-    func makeDiaryCheckpointStore() throws -> KVCheckpointStore {
-        try KVCheckpointStore(directory: runtimeCacheURL().appendingPathComponent("DiaryPrefix"))
     }
 }

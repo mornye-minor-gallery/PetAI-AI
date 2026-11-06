@@ -79,6 +79,25 @@ final class ChatSessionDiaryTests: XCTestCase {
         XCTAssertEqual(fixture.events.snapshot().last?.code, "runtime_not_ready")
     }
 
+    /// The runtime keeps a diary-prefix checkpoint per character, named by the diary it writes.
+    func testDiaryIsGeneratedForTheSelectedCharacter() async throws {
+        let fixture = try ChatControllerFixture()
+        defer { fixture.remove() }
+        await fixture.controller.initialize()
+        await fixture.controller.activateCharacter("lucia")
+        let day = try DailyDiaryDay("2026-09-27")
+        let evidence = MemoryObservation(id: "observation", turnID: "turn", sessionID: "session",
+            sequence: 1, scope: MemoryScope(userID: "local-user", characterID: "lucia"),
+            occurredAt: day.start.addingTimeInterval(3600), rawText: "산책했어요.",
+            labelEvidence: [], createdAt: day.start)
+        await fixture.memory.setDiaryObservations([evidence])
+        await fixture.controller.requestDiary(requestId: "lucia-diary", localDate: day.key)
+        let event = try await terminalEvent("lucia-diary", in: fixture.events)
+        XCTAssertEqual(event.type, "diary_completed")
+        let owners = await fixture.runtime.diaryCharacterIDs
+        XCTAssertEqual(owners, ["lucia"])
+    }
+
     private func terminalEvent(_ requestID: String, in events: ChatEventRecorder) async throws -> NativeChatEvent {
         for _ in 0..<1_000 {
             if let event = events.snapshot().last(where: {

@@ -51,7 +51,7 @@ public protocol ChatInferenceRuntime: LLMRuntime, NativeToolProposalGenerating, 
     func generateIsolated(systemPrompt: String, userMessage: String,
                           sampling: SLMConfiguration.Sampling?,
                           thinkingEnabled: Bool?, maxOutputTokens: Int?) async throws -> String
-    func generateDiary(systemPrompt: String, userMessage: String) async throws -> String
+    func generateDiary(characterID: DialogueCharacterID, systemPrompt: String, userMessage: String) async throws -> String
     func countDiaryInputTokens(systemPrompt: String, userMessage: String) async throws -> Int
     func saveCompletedDialogueCheckpoint() async throws
     func generateDialogueSummary(_ text: String, maximumTokens: Int) async throws -> String

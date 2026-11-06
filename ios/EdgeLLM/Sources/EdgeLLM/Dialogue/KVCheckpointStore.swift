@@ -10,10 +10,16 @@ import Android
 import Darwin
 #endif
 
-/// One latest native text-session cache per device, not another dialogue archive.
-/// The authoritative recent turns remain in DialogueSessionFileStore. All input
-/// is resubmitted after restore and native token-prefix matching governs reuse.
+/// One latest native text-session cache of one character in a runtime cache slot
+/// (`KVCheckpointSlot`), not another dialogue archive. The authoritative recent turns remain
+/// in DialogueSessionFileStore. All input is resubmitted after restore and native
+/// token-prefix matching governs reuse.
 public struct KVCheckpointStore: Sendable {
+    /// Every runtime cache layout, old ones included, keeps dialogue and diary-prefix
+    /// checkpoints in directories with these names; `removeAll(under:)` finds them by name.
+    public static let sessionDirectoryName = "Session"
+    public static let diaryPrefixDirectoryName = "DiaryPrefix"
+
     public let fileURL: URL
     public var temporaryURL: URL { URL(fileURLWithPath: fileURL.path + ".tmp") }
     public var exists: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
@@ -32,11 +38,16 @@ public struct KVCheckpointStore: Sendable {
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                               ofItemAtPath: directory.path)
 #endif
-        fileURL = directory.appendingPathComponent("latest.kv")
+        self.init(filesIn: directory)
         // Atomic rename keeps the last completed file authoritative after a kill.
         if FileManager.default.fileExists(atPath: temporaryURL.path) {
             try FileManager.default.removeItem(at: temporaryURL)
         }
+    }
+
+    /// Names the files in `directory` without creating or cleaning anything: for removal.
+    init(filesIn directory: URL) {
+        fileURL = directory.appendingPathComponent("latest.kv")
     }
 
     public static func deviceLocal() throws -> Self {
@@ -48,6 +59,29 @@ public struct KVCheckpointStore: Sendable {
     public func remove() throws {
         for url in [fileURL, temporaryURL] where FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Removes the checkpoint files of every slot below `root`: every character's, other
+    /// backends and models, and layouts older builds left there. Each file holds the token
+    /// IDs of a whole context. Directories stay, so an open store can save again.
+    public static func removeAll(under root: URL) throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: root.path) else { return }
+        var directories = [root]
+        while let directory = directories.popLast() {
+            if [sessionDirectoryName, diaryPrefixDirectoryName].contains(directory.lastPathComponent) {
+                try Self(filesIn: directory).remove()
+            }
+            for child in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                // The LiteRT-LM compile cache holds no conversation content, is costly
+                // to rebuild and stays in use by the live engine.
+                guard child.lastPathComponent != "Compiled" else { continue }
+                // The type comes from lstat, so a link never leads the walk out of root.
+                if try manager.attributesOfItem(atPath: child.path)[.type] as? FileAttributeType == .typeDirectory {
+                    directories.append(child)
+                }
+            }
         }
     }
 

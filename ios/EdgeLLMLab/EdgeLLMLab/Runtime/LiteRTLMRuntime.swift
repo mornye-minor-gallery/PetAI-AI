@@ -49,7 +49,7 @@ actor LiteRTLMRuntime: ChatInferenceRuntime {
     private var cancellationTimeoutTask: Task<Void, Never>?
     let collectNativeBenchmark: Bool
     var latestMetrics: LiteRTLMGenerationMetrics?
-    var checkpointStore: KVCheckpointStore?
+    var checkpointSlot: KVCheckpointSlot?
     var checkpointModelIdentity: String?
 
     init(
@@ -134,7 +134,7 @@ actor LiteRTLMRuntime: ChatInferenceRuntime {
             try await candidate.initialize()
 
             engine = candidate
-            prepareCheckpointStore(modelIdentity: modelIdentity)
+            prepareCheckpointSlot(modelIdentity: modelIdentity)
             currentState = .ready
         } catch let reason as ChatModelProfileError {
             releaseSecurityScopedModel()
@@ -372,7 +372,7 @@ actor LiteRTLMRuntime: ChatInferenceRuntime {
         conversationConfiguration = nil
         conversationDialogueBudget = nil
         latestMetrics = nil
-        checkpointStore = nil
+        checkpointSlot = nil
         checkpointModelIdentity = nil
         engine = nil
         releaseSecurityScopedModel()
@@ -473,27 +473,21 @@ actor LiteRTLMRuntime: ChatInferenceRuntime {
         activeNativeConversation = nil
     }
 
-    func runtimeCacheURL() throws -> URL {
-        if let cacheDirectory {
-            let scoped = cacheDirectory.appendingPathComponent(backend.rawValue)
-                .appendingPathComponent(modelProfile?.cacheNamespace ?? "unprofiled")
-            try FileManager.default.createDirectory(at: scoped, withIntermediateDirectories: true)
-            return scoped
-        }
+    func runtimeCacheRootURL() throws -> URL {
+        if let cacheDirectory { return cacheDirectory }
         let baseURL = try FileManager.default.url(
             for: .cachesDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
         )
-        let cacheURL = baseURL.appendingPathComponent(
-            "LiteRTLM/" + backend.rawValue + "/" + (modelProfile?.cacheNamespace ?? "unprofiled"),
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: cacheURL,
-            withIntermediateDirectories: true
-        )
+        return baseURL.appendingPathComponent("LiteRTLM", isDirectory: true)
+    }
+
+    func runtimeCacheURL() throws -> URL {
+        let cacheURL = try runtimeCacheRootURL().appendingPathComponent(backend.rawValue)
+            .appendingPathComponent(modelProfile?.cacheNamespace ?? "unprofiled", isDirectory: true)
+        try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true)
         return cacheURL
     }
 
