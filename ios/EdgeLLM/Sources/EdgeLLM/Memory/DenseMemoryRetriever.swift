@@ -26,11 +26,11 @@ extension DenseMemoryRetrieverError: LocalizedError {
 }
 
 public struct DenseMemoryRetriever: MemoryRetrieving {
-  private let candidateLoader: any MemoryEmbeddingCandidateLoading
+  private let candidateLoader: any MemorySearchCandidateLoading
   private let embedder: any TextEmbeddingProviding
 
   public init(
-    candidateLoader: any MemoryEmbeddingCandidateLoading,
+    candidateLoader: any MemorySearchCandidateLoading,
     embedder: any TextEmbeddingProviding
   ) {
     self.candidateLoader = candidateLoader
@@ -75,78 +75,65 @@ public struct DenseMemoryRetriever: MemoryRetrieving {
         index: index
       )
     }
-    let candidates: [MemoryEmbeddingCandidate]
     do {
-      candidates = try await candidateLoader.embeddingCandidates(in: request.scope, modelID: embedder.modelID)
+      return try await candidateLoader.rankedObservations(in: request.scope, modelID: embedder.modelID) {
+        try Self.rank($0, query: queryVector, request: request)
+      }
     } catch is CancellationError {
       throw CancellationError()
+    } catch let failure as MemorySearchFailure {
+      throw failure
     } catch {
       throw MemorySearchFailure.storeReadFailed
     }
+  }
 
+  private static func rank(
+    _ candidates: [MemorySearchCandidate],
+    query: [Float],
+    request: MemorySearchRequest
+  ) throws -> [MemorySearchHit] {
     var scoredCandidates: [ScoredCandidate] = []
     scoredCandidates.reserveCapacity(candidates.count)
     for candidate in candidates
     where
-      !request.excludedObservationIDs.contains(
-        candidate.observation.id
-      )
-      && !request.excludedTurnIDs.contains(
-        candidate.observation.turnID
-      )
-      && !request.excludedSessionIDs.contains(
-        candidate.observation.sessionID
-      )
+      !request.excludedObservationIDs.contains(candidate.observationID)
+      && !request.excludedTurnIDs.contains(candidate.turnID)
+      && !request.excludedSessionIDs.contains(candidate.sessionID)
     {
       let score: Float
       do {
-        score = try EmbeddingVectorMath.cosineSimilarity(queryVector, candidate.embedding.vector)
+        score = try EmbeddingVectorMath.cosineSimilarity(query, candidate.vector)
       } catch {
         throw MemorySearchFailure.scoringFailed
       }
       guard score >= request.minimumSimilarity else {
         continue
       }
-      scoredCandidates.append(
-        ScoredCandidate(
-          observation: candidate.observation,
-          score: score
-        )
-      )
+      scoredCandidates.append(ScoredCandidate(candidate: candidate, score: score))
     }
 
     scoredCandidates.sort { left, right in
       if left.score != right.score {
         return left.score > right.score
       }
-      if left.observation.occurredAt != right.observation.occurredAt {
-        return left.observation.occurredAt
-          > right.observation.occurredAt
+      if left.candidate.occurredAtKey != right.candidate.occurredAtKey {
+        return left.candidate.occurredAtKey > right.candidate.occurredAtKey
       }
-      return left.observation.id < right.observation.id
+      return left.candidate.observationID < right.candidate.observationID
     }
 
     var seenTexts: Set<String> = []
-    let deduplicated = scoredCandidates.filter { candidate in
-      seenTexts.insert(
-        normalizedText(candidate.observation.rawText)
-      ).inserted
+    let deduplicated = scoredCandidates.filter { scored in
+      seenTexts.insert(normalizedText(scored.candidate.rawText)).inserted
     }
 
-    return
-      deduplicated
+    return deduplicated
       .prefix(request.topK)
-      .enumerated()
-      .map { index, candidate in
-        RetrievedMemoryObservation(
-          observation: candidate.observation,
-          score: candidate.score,
-          rank: index + 1
-        )
-      }
+      .map { MemorySearchHit(observationID: $0.candidate.observationID, score: $0.score) }
   }
 
-  private func normalizedText(_ text: String) -> String {
+  private static func normalizedText(_ text: String) -> String {
     text
       .precomposedStringWithCompatibilityMapping
       .split(whereSeparator: \.isWhitespace)
@@ -155,6 +142,6 @@ public struct DenseMemoryRetriever: MemoryRetrieving {
 }
 
 private struct ScoredCandidate {
-  let observation: MemoryObservation
+  let candidate: MemorySearchCandidate
   let score: Float
 }

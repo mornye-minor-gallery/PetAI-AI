@@ -16,24 +16,42 @@ private struct DenseTestEmbedder: TextEmbeddingProviding {
   }
 }
 
-private actor DenseTestCandidateLoader: MemoryEmbeddingCandidateLoading {
-  private let candidates: [MemoryEmbeddingCandidate]
+private struct DenseTestRecord {
+  let observation: MemoryObservation
+  let modelID: String
+  let vector: [Float]
+}
+
+private actor DenseTestCandidateLoader: MemorySearchCandidateLoading {
+  private let records: [DenseTestRecord]
   private var requestedScope: MemoryScope?
   private var requestedModelID: String?
+  private let timeKeys: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+  }()
 
-  init(candidates: [MemoryEmbeddingCandidate]) {
-    self.candidates = candidates
+  init(candidates: [DenseTestRecord]) {
+    self.records = candidates
   }
 
-  func embeddingCandidates(
+  func rankedObservations(
     in scope: MemoryScope,
-    modelID: String
-  ) async throws -> [MemoryEmbeddingCandidate] {
+    modelID: String,
+    rank: @Sendable ([MemorySearchCandidate]) throws -> [MemorySearchHit]
+  ) async throws -> [RetrievedMemoryObservation] {
     requestedScope = scope
     requestedModelID = modelID
-    return candidates.filter {
-      $0.observation.scope == scope
-        && $0.embedding.modelID == modelID
+    let matching = records.filter { $0.observation.scope == scope && $0.modelID == modelID }
+    let hits = try rank(matching.map {
+      MemorySearchCandidate(observationID: $0.observation.id, turnID: $0.observation.turnID,
+        sessionID: $0.observation.sessionID, rawText: $0.observation.rawText,
+        occurredAtKey: timeKeys.string(from: $0.observation.occurredAt), vector: $0.vector)
+    })
+    return try hits.enumerated().map { index, hit in
+      let record = try #require(matching.first { $0.observation.id == hit.observationID })
+      return RetrievedMemoryObservation(observation: record.observation, score: hit.score, rank: index + 1)
     }
   }
 
@@ -232,7 +250,7 @@ private func makeCandidate(
   scope: MemoryScope,
   vector: [Float],
   rawText: String? = nil
-) -> MemoryEmbeddingCandidate {
+) -> DenseTestRecord {
   let timestamp = Date(timeIntervalSince1970: 1_721_280_000)
   let observation = MemoryObservation(
     id: id,
@@ -252,13 +270,5 @@ private func makeCandidate(
     ],
     createdAt: timestamp
   )
-  return MemoryEmbeddingCandidate(
-    observation: observation,
-    embedding: MemoryObservationEmbedding(
-      observationID: id,
-      modelID: "dense-test-v1",
-      vector: vector,
-      createdAt: timestamp
-    )
-  )
+  return DenseTestRecord(observation: observation, modelID: "dense-test-v1", vector: vector)
 }

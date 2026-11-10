@@ -70,11 +70,14 @@ public protocol MemoryObservationStoring: Sendable {
     func close() async
 }
 
-public protocol MemoryEmbeddingCandidateLoading: Sendable {
-    func embeddingCandidates(
+public protocol MemorySearchCandidateLoading: Sendable {
+    /// Hands `rank` every active memory in `scope` that has a `modelID` vector, then returns the hits it chose,
+    /// read in full, in its order. Both reads see the same memories: no write lands between them.
+    func rankedObservations(
         in scope: MemoryScope,
-        modelID: String
-    ) async throws -> [MemoryEmbeddingCandidate]
+        modelID: String,
+        rank: @Sendable ([MemorySearchCandidate]) throws -> [MemorySearchHit]
+    ) async throws -> [RetrievedMemoryObservation]
 }
 
 public protocol MemoryRetrieving: Sendable {
