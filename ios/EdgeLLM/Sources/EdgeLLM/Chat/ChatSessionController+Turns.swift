@@ -11,6 +11,15 @@ enum RecentTurnStorageError: LocalizedError {
 }
 
 extension ChatSessionController {
+    func readRecentTurns(from store: DialogueSessionFileStore, maximumTurnCount: Int? = nil)
+        throws -> RoutedPersonaSessionContext? {
+        let read = try store.loadArchivingConflictingLegacy(maximumTurnCount: maximumTurnCount)
+        if read.archiveError != nil {
+            logger.error("Could not archive conflicting legacy chat history; scoped history was restored")
+        }
+        return read.session
+    }
+
     func restoreRecentTurnsIfNeeded() -> Bool {
         if recentTurnsLoaded {
             emit(type: "history_restored", recentEntries: routedPersonaSession.recentEntries.map(NativeRestoredDialogueEntry.init))
@@ -18,7 +27,7 @@ extension ChatSessionController {
         }
         do {
             let store = try platform.recentTurnStore(characterID: selectedCharacterID)
-            let saved = try store.load(maximumTurnCount: slmConfiguration.persona.recentTurnLimit) ?? RoutedPersonaSessionContext(
+            let saved = try readRecentTurns(from: store, maximumTurnCount: slmConfiguration.persona.recentTurnLimit) ?? RoutedPersonaSessionContext(
                 maximumTurnCount: slmConfiguration.persona.recentTurnLimit)
             routedPersonaSession = saved
             recentTurnStore = store

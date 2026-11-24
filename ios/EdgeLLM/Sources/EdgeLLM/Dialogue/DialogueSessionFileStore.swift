@@ -6,11 +6,18 @@ public struct DialogueSessionFileStore: Sendable {
     public let fileURL: URL
     private let characterID: String?
     private let acceptsUnscopedCheckpoint: Bool
+    private let conflictingLegacyFileURL: URL?
 
     public init(fileURL: URL, characterID: String? = nil, acceptsUnscopedCheckpoint: Bool = false) {
+        self.init(fileURL: fileURL, characterID: characterID, acceptsUnscopedCheckpoint: acceptsUnscopedCheckpoint,
+                  conflictingLegacyFileURL: nil)
+    }
+
+    private init(fileURL: URL, characterID: String?, acceptsUnscopedCheckpoint: Bool, conflictingLegacyFileURL: URL?) {
         self.fileURL = fileURL
         self.characterID = characterID
         self.acceptsUnscopedCheckpoint = acceptsUnscopedCheckpoint
+        self.conflictingLegacyFileURL = conflictingLegacyFileURL
     }
 
     public static func character(_ id: String, in directory: URL,
@@ -20,8 +27,9 @@ public struct DialogueSessionFileStore: Sendable {
             .appendingPathComponent(id, isDirectory: true).appendingPathComponent("recent-turns.json")
         if id == legacyCharacterID, let legacyFileURL,
            FileManager.default.fileExists(atPath: legacyFileURL.path) {
-            guard !FileManager.default.fileExists(atPath: target.path) else {
-                throw DialogueSessionError.invalidCheckpoint
+            if FileManager.default.fileExists(atPath: target.path) {
+                return Self(fileURL: target, characterID: id, acceptsUnscopedCheckpoint: true,
+                            conflictingLegacyFileURL: legacyFileURL)
             }
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             // Both files are in the same app-private volume. Rename leaves one authoritative copy.
@@ -77,6 +85,23 @@ public struct DialogueSessionFileStore: Sendable {
             throw DialogueSessionError.invalidCheckpoint
         }
         return session
+    }
+
+    /// Only archive the legacy file after successfully reading the character's record.
+    /// A failed archive leaves the readable record usable and can be retried on the next read.
+    func loadArchivingConflictingLegacy(maximumTurnCount: Int? = nil)
+        throws -> (session: RoutedPersonaSessionContext?, archiveError: (any Error)?) {
+        let session = try load(maximumTurnCount: maximumTurnCount)
+        guard session != nil, let legacy = conflictingLegacyFileURL,
+              FileManager.default.fileExists(atPath: legacy.path) else { return (session, nil) }
+        let name = legacy.deletingPathExtension().lastPathComponent
+        let archive = legacy.deletingLastPathComponent().appendingPathComponent("\(name).legacy-\(UUID()).json")
+        do {
+            try FileManager.default.moveItem(at: legacy, to: archive)
+            return (session, nil)
+        } catch {
+            return (session, error)
+        }
     }
 
     @discardableResult

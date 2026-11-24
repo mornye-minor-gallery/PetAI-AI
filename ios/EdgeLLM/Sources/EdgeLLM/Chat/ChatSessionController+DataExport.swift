@@ -21,7 +21,8 @@ extension ChatSessionController {
             do {
                 var sessions: [String: RoutedPersonaSessionContext] = [:]
                 for characterID in try platform.storedCharacterIDs() {
-                    if let session = try platform.recentTurnStore(characterID: characterID).load() {
+                    let store = try platform.recentTurnStore(characterID: characterID)
+                    if let session = try readRecentTurns(from: store) {
                         sessions[characterID] = session
                     }
                 }

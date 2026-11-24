@@ -24,7 +24,7 @@ extension ChatSessionController {
             let resources = try platform.loadContent(characterID: characterID)
             try resources.content.validateSelection(characterID: characterID)
             let store = try platform.recentTurnStore(characterID: characterID)
-            let session = try store.load(maximumTurnCount: slmConfiguration.persona.recentTurnLimit)
+            let session = try readRecentTurns(from: store, maximumTurnCount: slmConfiguration.persona.recentTurnLimit)
                 ?? RoutedPersonaSessionContext(maximumTurnCount: slmConfiguration.persona.recentTurnLimit)
 
             let stateBeforeActivation = state
