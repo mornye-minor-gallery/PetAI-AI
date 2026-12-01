@@ -2,7 +2,9 @@
 
 AI·SW 마에스트로 서울 제17기
 
-2026.04 ~ 2026.11 (정식 출시 예정) / 온디바이스 AI 개발
+2026.04 ~ 2026.11 / 온디바이스 AI 개발
+
+[App Store](https://apps.apple.com/kr/app/id6796253174) · [Google Play](https://play.google.com/store/apps/details?id=com.byeolmuri.app)
 
 ## 프로젝트 개요
 
@@ -29,12 +31,14 @@ AI·SW 마에스트로 서울 제17기
                               └─ CPU / Android GPU · KV 체크포인트
 ```
 
-대화 기록과 기억 DB를 복원의 기준으로 사용합니다. KV 파일은 모델·엔진·백엔드가 맞을 때만 재사용합니다. 문맥이 토큰 예산을 넘으면 요약과 최근 대화로 다시 구성하며, 캐릭터를 바꾸면 해당 캐릭터의 기록을 읽습니다.
+대화 기록과 기억 DB를 복원의 기준으로 사용합니다. 캐릭터를 바꾸면 해당 캐릭터의 대화 기록을 읽고, 해당 캐릭터의 호환 KV 체크포인트가 있으면 복원을 시도합니다. 기억 검색은 후보를 벡터로 비교하고, 선택한 기억의 전체 기록만 SQLite에서 읽습니다. 문맥이 토큰 예산을 넘으면 요약과 최근 대화로 다시 구성합니다.
 
 | 살펴볼 구현 | 코드와 검증 |
 | --- | --- |
 | 문맥 예산과 요약 | [대화 구성](ios/EdgeLLM/README.md), [요약·취소·저장 테스트](ios/EdgeLLM/Tests/EdgeLLMTests/ChatSessionCompactionTests.swift) |
 | 모델과 기억 DB 수명 분리 | [MemoryService](ios/EdgeLLMLab/EdgeLLMLab/Memory/MemoryService.swift), [DB 테스트](ios/EdgeLLM/Tests/EdgeLLMTests/MemoryDatabaseTests.swift) |
+| 캐릭터별 KV 체크포인트 | [저장 경로](ios/EdgeLLM/Sources/EdgeLLM/Dialogue/KVCheckpointSlot.swift), [체크포인트 슬롯 테스트](ios/EdgeLLM/Tests/EdgeLLMTests/KVCheckpointSlotTests.swift) |
+| 대화 기록과 기억 검색 | [구형 기록 충돌 테스트](ios/EdgeLLM/Tests/EdgeLLMTests/DialogueSessionFileStoreTests.swift), [기억 검색 결과 비교](ios/EdgeLLM/Tests/EdgeLLMTests/DenseMemorySearchEquivalenceTests.swift) |
 | KV 재사용과 네이티브 수정 | [패치와 검증 방법](ios/ThirdParty/LiteRTLM/README.md), [커서 회귀 테스트](ios/ThirdParty/LiteRTLM/Tests/PrefixCursor/native_test.cc) |
 | 플랫폼별 도구 실행 | [공통 요청 검증](ios/EdgeLLM/Sources/EdgeLLM/ToolUse/NativeToolProposalCoordinator.swift), [Android 연결](android/README.md) |
 | 평가와 연구 | [AI 구현과 연구 링크](docs/ai-links.md), [평가 코드](ai/README.md) |
