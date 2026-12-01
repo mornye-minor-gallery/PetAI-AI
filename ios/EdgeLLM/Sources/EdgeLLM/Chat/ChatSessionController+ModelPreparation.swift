@@ -287,16 +287,19 @@ extension ChatSessionController {
         return platform.personaEnabled ? resources.content.promptSet : nil
     }
 
+    /// The selected character's conversation. Every switch starts a new one, so the runtime's
+    /// sessions restore and save that character's KV checkpoint and no other.
     func chatConfiguration(
         systemPrompt: String,
         sampling: SLMConfiguration.Sampling
-    ) -> ConversationConfiguration {
+    ) throws -> ConversationConfiguration {
         ConversationConfiguration(
             systemPrompt: systemPrompt,
             temperature: sampling.temperature,
             topK: sampling.samplerTopK,
             topP: sampling.topP,
-            maxOutputTokens: slmConfiguration.dialogueBudget.outputTokens
+            maxOutputTokens: slmConfiguration.dialogueBudget.outputTokens,
+            characterID: try DialogueCharacterID(selectedCharacterID)
         )
     }
 

@@ -145,4 +145,66 @@ struct KVCheckpointStoreTests {
         #expect(throws: KVCheckpointError.self) { try store.save(identity: "model") { _ in } }
         #expect(!store.exists)
     }
+
+    @Test func removeAllErasesEverySlotAndOlderLayoutButKeepsCompileCache() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try KVCheckpointStore.removeAll(under: root) // Nothing has been cached yet.
+        // Both backends and models, the backend-only layout before 2026-10-17 and the oldest root layout.
+        let checkpoints = ["cpu/gemma-e2b-ctx4096/Session/latest.kv", "cpu/gemma-e2b-ctx4096/DiaryPrefix/latest.kv",
+                           "gpu/gemma-e4b-ctx4096/Session/latest.kv.tmp", "gpu/gemma-e4b-ctx4096/DiaryPrefix/latest.kv",
+                           "cpu/Session/latest.kv", "Session/latest.kv", "DiaryPrefix/latest.kv"]
+        // A checkpoint-shaped path inside Compiled shows the walk never enters the compile cache.
+        let compiled = ["cpu/gemma-e2b-ctx4096/Compiled/model.bin", "cpu/gemma-e2b-ctx4096/Compiled/Session/latest.kv"]
+        for path in checkpoints + compiled {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("recalled memory".utf8).write(to: url)
+        }
+        try KVCheckpointStore.removeAll(under: root)
+        for path in checkpoints {
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "\(path)")
+        }
+        for path in compiled {
+            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "\(path)")
+        }
+    }
+
+    @Test func removeAllErasesEveryCharactersCheckpointsAndKeepsCompileCache() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // Each character's dialogue and diary prefix, in both backends, an interrupted write among them.
+        let checkpoints = ["gpu/gemma-e2b-ctx4096/Characters/elena/Session/latest.kv",
+                           "gpu/gemma-e2b-ctx4096/Characters/elena/DiaryPrefix/latest.kv",
+                           "gpu/gemma-e2b-ctx4096/Characters/lucia/Session/latest.kv.tmp",
+                           "gpu/gemma-e2b-ctx4096/Characters/lucia/DiaryPrefix/latest.kv",
+                           "cpu/gemma-e4b-ctx4096/Characters/leona/Session/latest.kv"]
+        let compiled = "gpu/gemma-e2b-ctx4096/Compiled/model.bin"
+        for path in checkpoints + [compiled] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("recalled memory".utf8).write(to: url)
+        }
+        try KVCheckpointStore.removeAll(under: root)
+        for path in checkpoints {
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "\(path)")
+        }
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(compiled).path))
+    }
+
+    @Test func removeAllNeverFollowsSymbolicLinksOutOfRoot() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("root")
+        let outside = base.appendingPathComponent("outside/Session/latest.kv")
+        try FileManager.default.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a cache slot".utf8).write(to: outside)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("cpu"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("linked"),
+                                                   withDestinationURL: base.appendingPathComponent("outside"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("cpu/Session"),
+                                                   withDestinationURL: outside.deletingLastPathComponent())
+        try KVCheckpointStore.removeAll(under: root)
+        #expect(FileManager.default.fileExists(atPath: outside.path))
+    }
 }

@@ -300,16 +300,36 @@ public struct MemoryObservationEmbedding: Equatable, Sendable {
     }
 }
 
-public struct MemoryEmbeddingCandidate: Equatable, Sendable {
-    public let observation: MemoryObservation
-    public let embedding: MemoryObservationEmbedding
+/// One memory as dense search ranks it: its identity, the keys requests exclude by, the text results are
+/// deduplicated by, and its vector. Search reads the full record only for the memories it returns (#370).
+public struct MemorySearchCandidate: Equatable, Sendable {
+    public let observationID: String
+    public let turnID: String
+    public let sessionID: String
+    public let rawText: String
+    /// The stored time text. The store writes every time in one fixed-width UTC ISO-8601 form, so the text
+    /// orders exactly as the time does and ties can be broken without parsing it.
+    public let occurredAtKey: String
+    public let vector: [Float]
 
-    public init(
-        observation: MemoryObservation,
-        embedding: MemoryObservationEmbedding
-    ) {
-        self.observation = observation
-        self.embedding = embedding
+    public init(observationID: String, turnID: String, sessionID: String, rawText: String,
+                occurredAtKey: String, vector: [Float]) {
+        self.observationID = observationID
+        self.turnID = turnID
+        self.sessionID = sessionID
+        self.rawText = rawText
+        self.occurredAtKey = occurredAtKey
+        self.vector = vector
+    }
+}
+
+public struct MemorySearchHit: Equatable, Sendable {
+    public let observationID: String
+    public let score: Float
+
+    public init(observationID: String, score: Float) {
+        self.observationID = observationID
+        self.score = score
     }
 }
 

@@ -244,6 +244,26 @@
     {
       "source": "36ab5a53f4488b8173100fb4a6257ab4c8f019a7",
       "public": "42c59ae7c9d91199beba787f3a36a529671fc002"
+    },
+    {
+      "source": "88086975dcf3fec35105e35f2e428bc530fff4b7",
+      "public": "1b94a21ac302b5b5dec4fad7578d659e53b2cc68"
+    },
+    {
+      "source": "6f2b2480141fb5ae8b2bc3883573bd9cae101e1c",
+      "public": "1b94a21ac302b5b5dec4fad7578d659e53b2cc68"
+    },
+    {
+      "source": "30fc1d8b73dfa0730127070b8fe674e78f9f3e74",
+      "public": "1b94a21ac302b5b5dec4fad7578d659e53b2cc68"
+    },
+    {
+      "source": "d1184523d8c273ef955603ae98ae142947074d64",
+      "public": "67bfebc423e34161693f0528a407c57344e708de"
+    },
+    {
+      "source": "b26243d56aa6df22436344557e45225b861347ca",
+      "public": "6825bfbb20b390e1543d9658385711b62e607c54"
     }
   ],
   "distribution": {
@@ -295,11 +315,13 @@
     ]
   },
   "curation": {
-    "reviewed_source_base": "70e94a521bd9f6271e54b10916d18f69c082168c",
-    "reviewed_source_head": "552c0fd4a50f1734e54804ec9c3ef999dacac788",
-    "public_base": "9689dfd119847d5cfe8d5556eb1c734114fff1da",
+    "reviewed_source_base": "552c0fd4a50f1734e54804ec9c3ef999dacac788",
+    "reviewed_source_head": "b26243d56aa6df22436344557e45225b861347ca",
+    "public_base": "0445d01e65ca9b0430d978ba64482c314d81ad51",
     "scope": [
-      "chat data export generative AI notice (format version 6)"
+      "per-character dialogue and diary-prefix KV checkpoints and cache erasure",
+      "recovery from a legacy dialogue file colliding with a readable character-scoped file",
+      "dense memory retrieval with full observation reads limited to selected records"
     ],
     "excluded": [
       "Unity project, game assets and product distribution infrastructure",
@@ -317,10 +339,10 @@
       "native_prefill_policy": "passed",
       "android_host_java_compile": "passed",
       "unsigned_simulator_lab_build": "pull request CI",
-      "native_ios_build": "not rerun; no native framework change",
-      "native_provenance": "not rerun; no native dependency change",
-      "cached_session_stub": "not rerun; no native session change",
-      "android_native_cross_build": "unverified",
+      "native_ios_build": "pull request CI",
+      "native_provenance": "unchanged dependency pins",
+      "cached_session_stub": "passed with headers from the pinned source",
+      "android_native_cross_build": "see pull request verification",
       "physical_device_and_model_inference": "unverified"
     }
   }

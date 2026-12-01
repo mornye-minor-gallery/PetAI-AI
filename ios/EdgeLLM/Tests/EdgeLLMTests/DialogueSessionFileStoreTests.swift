@@ -65,14 +65,47 @@ final class DialogueSessionFileStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
     }
 
-    func testConflictingLegacyAndCharacterStoreAreNotSilentlyCollapsed() throws {
+    func testCollisionKeepsScopedHistoryAndArchivesLegacyAfterRead() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("character-chat-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let legacy = root.appendingPathComponent("recent-turns.json")
-        try DialogueSessionFileStore(fileURL: legacy).save(RoutedPersonaSessionContext())
-        try DialogueSessionFileStore.character("elena", in: root).save(RoutedPersonaSessionContext())
-        XCTAssertThrowsError(try DialogueSessionFileStore.existingCharacterIDs(in: root, legacyFileURL: legacy))
+        var legacySession = RoutedPersonaSessionContext()
+        try DialogueSessionFileStore(fileURL: legacy).recordHomeLine(
+            in: &legacySession, id: "legacy", text: "기존 대화")
+        let originalLegacy = try Data(contentsOf: legacy)
+        let scoped = try DialogueSessionFileStore.character("elena", in: root)
+        var scopedSession = RoutedPersonaSessionContext()
+        try scoped.recordHomeLine(in: &scopedSession, id: "scoped", text: "캐릭터 대화")
+
+        XCTAssertEqual(try DialogueSessionFileStore.existingCharacterIDs(in: root, legacyFileURL: legacy), ["elena"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
+        let recovered = try DialogueSessionFileStore.character("elena", in: root, legacyFileURL: legacy)
+        let loaded = try recovered.loadArchivingConflictingLegacy()
+        XCTAssertEqual(loaded.session?.recentEntries.map(\.id), ["scoped"])
+        XCTAssertNil(loaded.archiveError)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        let archives = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("recent-turns.legacy-") }
+        XCTAssertEqual(archives.count, 1)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(archives.first)), originalLegacy)
+        let reopened = try DialogueSessionFileStore.character("elena", in: root, legacyFileURL: legacy)
+        XCTAssertEqual(try reopened.load()?.recentEntries.map(\.id), ["scoped"])
+    }
+
+    func testCollisionWithUnreadableScopedHistoryPreservesBothFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("character-chat-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacy = root.appendingPathComponent("recent-turns.json")
+        try DialogueSessionFileStore(fileURL: legacy).save(.init())
+        let scoped = try DialogueSessionFileStore.character("elena", in: root)
+        try scoped.save(.init())
+        let unreadable = Data("invalid checkpoint".utf8)
+        try unreadable.write(to: scoped.fileURL)
+
+        let collided = try DialogueSessionFileStore.character("elena", in: root, legacyFileURL: legacy)
+        XCTAssertThrowsError(try collided.loadArchivingConflictingLegacy())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
+        XCTAssertEqual(try Data(contentsOf: scoped.fileURL), unreadable)
     }
 
     func testHomeLineIsDurableBeforeTheNextRequest() throws {

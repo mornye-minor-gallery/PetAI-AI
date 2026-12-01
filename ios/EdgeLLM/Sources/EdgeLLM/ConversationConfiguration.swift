@@ -5,6 +5,9 @@ public struct ConversationConfiguration: Equatable, Sendable {
     public let topP: Float
     public let thinkingEnabled: Bool
     public let maxOutputTokens: Int
+    /// Whose conversation this is. A session created with this configuration restores and saves
+    /// only that character's KV checkpoint (`KVCheckpointSlot`); without one it keeps none.
+    public let characterID: DialogueCharacterID?
 
     public init(
         systemPrompt: String? = nil,
@@ -15,7 +18,8 @@ public struct ConversationConfiguration: Equatable, Sendable {
         topP: Float = SLMConfiguration.production.generation
             .responseSampling.topP,
         maxOutputTokens: Int = SLMConfiguration.production.dialogueBudget.outputTokens,
-        thinkingEnabled: Bool = SLMConfiguration.production.generation.responseThinkingDefault
+        thinkingEnabled: Bool = SLMConfiguration.production.generation.responseThinkingDefault,
+        characterID: DialogueCharacterID? = nil
     ) {
         self.systemPrompt = systemPrompt
         self.thinkingEnabled = thinkingEnabled
@@ -23,5 +27,6 @@ public struct ConversationConfiguration: Equatable, Sendable {
         self.topK = topK
         self.topP = topP
         self.maxOutputTokens = maxOutputTokens
+        self.characterID = characterID
     }
 }

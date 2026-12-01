@@ -42,7 +42,8 @@ extension LiteRTLMRuntime {
         return .init(temperature: conversationConfiguration?.temperature ?? sampling.temperature,
                      topK: conversationConfiguration?.topK ?? sampling.samplerTopK,
                      topP: conversationConfiguration?.topP ?? sampling.topP,
-                     maxOutputTokens: slmConfiguration.dialogueBudget.outputTokens, thinkingEnabled: thinkingEnabled)
+                     maxOutputTokens: slmConfiguration.dialogueBudget.outputTokens, thinkingEnabled: thinkingEnabled,
+                     characterID: conversationConfiguration?.characterID)
     }
 
     func requireNativeIdle(allowInvalidatedEngine: Bool = false) throws {
@@ -95,6 +96,7 @@ extension LiteRTLMRuntime {
         let compatible = previous?.temperature == configuration.temperature
             && previous?.topK == configuration.topK && previous?.topP == configuration.topP
             && previous?.maxOutputTokens == configuration.maxOutputTokens
+            && previous?.characterID == configuration.characterID
         if !compatible || !(conversation is CachedSession) {
             conversation = nil
             let sampler = try SamplerConfig(topK: configuration.topK, topP: configuration.topP,
@@ -102,7 +104,7 @@ extension LiteRTLMRuntime {
             conversation = try await engine.createCachedSession(sampler: sampler,
                 maxOutputTokens: configuration.maxOutputTokens)
             if let cached = conversation as? CachedSession {
-                try restoreCheckpointIfAvailable(cached)
+                try restoreCheckpointIfAvailable(cached, owner: configuration.characterID)
             }
         }
         guard let cached = conversation as? CachedSession else { throw RuntimeError.conversationNotStarted }

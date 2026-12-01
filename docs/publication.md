@@ -1,8 +1,9 @@
 # 공개본 갱신 기준
 
 AI 런타임·연구·테스트를 선별해 개발 저장소에서 옮깁니다. 공개본에만 있는 콘텐츠
-공급 방식과 이용 조건 안내는 유지합니다. 마지막 반영 기준점과 원본 커밋 대응은
-[publication.json](publication.json)에 기록합니다.
+공급 방식과 이용 조건 안내는 유지합니다. [publication.json](publication.json)의
+`source_head`는 비교 기준점이며, 이후 개별 반영분은 `commits`에 원본과 공개 커밋을
+짝지어 기록합니다. `curation`에서 최근에 선별한 범위를 확인할 수 있습니다.
 앱 배포 버전과 소스 태그를 연결하는 방법은 [AI 소스·빌드 자료](source-distribution.md)에 있습니다.
 
 ## 포함 범위

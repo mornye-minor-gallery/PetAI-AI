@@ -10,20 +10,25 @@ import LiteRTLM
 #endif
 
 extension LiteRTLMRuntime {
-    func makeCheckpointStore() throws -> KVCheckpointStore {
-        try KVCheckpointStore(directory: runtimeCacheURL().appendingPathComponent("Session"))
-    }
-    func prepareCheckpointStore(modelIdentity: String) {
+    func prepareCheckpointSlot(modelIdentity: String) {
         do {
-            checkpointStore = try makeCheckpointStore()
+            checkpointSlot = try KVCheckpointSlot.prepare(runtimeCacheURL())
             checkpointModelIdentity = modelIdentity
             logger.notice("KV checkpoint storage ready backend=\(self.backend.rawValue, privacy: .public)")
         } catch {
-            // KV is a disposable acceleration cache, not user history. A storage
-            // failure must not make the authoritative conversation unavailable.
-            checkpointStore = nil
+            // KV is a disposable acceleration cache. Storage failure leaves dialogue available.
+            checkpointSlot = nil
             checkpointModelIdentity = nil
             logger.error("KV checkpoint disabled: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func dialogueCheckpointStore(of owner: DialogueCharacterID) -> KVCheckpointStore? {
+        guard let checkpointSlot else { return nil }
+        do { return try checkpointSlot.dialogue(of: owner) }
+        catch {
+            logger.error("KV checkpoint unavailable: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 
@@ -35,8 +40,9 @@ extension LiteRTLMRuntime {
         }
     }
 
-    func restoreCheckpointIfAvailable(_ session: CachedSession) throws {
-        guard let store = checkpointStore, let identity = checkpointIdentity(), store.exists else { return }
+    func restoreCheckpointIfAvailable(_ session: CachedSession, owner: DialogueCharacterID?) throws {
+        guard let owner, let identity = checkpointIdentity(),
+              let store = dialogueCheckpointStore(of: owner), store.exists else { return }
         let start = ProcessInfo.processInfo.systemUptime
         do {
             try store.restore(identity: identity) { try session.transferState(reading: true, transfer: $0) }
@@ -57,7 +63,8 @@ extension LiteRTLMRuntime {
         try requireNativeIdle()
         guard activeGenerationID == nil, !isPreparingInput,
               currentState == .ready, let session = conversation as? CachedSession,
-              let store = checkpointStore, let identity = checkpointIdentity() else { return }
+              let owner = conversationConfiguration?.characterID, let identity = checkpointIdentity(),
+              let store = dialogueCheckpointStore(of: owner) else { return }
         let start = ProcessInfo.processInfo.systemUptime
         do {
             try store.save(identity: identity) { try session.transferState(reading: false, transfer: $0) }
@@ -71,9 +78,9 @@ extension LiteRTLMRuntime {
     }
 
     func eraseCheckpoint() throws {
-        try requireNativeIdle()
-        try (checkpointStore ?? makeCheckpointStore()).remove()
-        try makeDiaryCheckpointStore().remove()
+        // Erasing local data must remove every character's cached context, even with an invalid engine.
+        try requireNativeIdle(allowInvalidatedEngine: true)
+        try KVCheckpointStore.removeAll(under: runtimeCacheRootURL())
         logger.notice("KV checkpoint removed")
     }
 

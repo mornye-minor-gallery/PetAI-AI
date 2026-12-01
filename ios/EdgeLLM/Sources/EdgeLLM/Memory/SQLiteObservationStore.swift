@@ -46,7 +46,7 @@ extension SQLiteObservationStoreError: LocalizedError {
 
 public actor SQLiteObservationStore:
     MemoryObservationStoring,
-    MemoryEmbeddingCandidateLoading
+    MemorySearchCandidateLoading
 {
     public nonisolated let securityPolicy: MemoryStoreSecurityPolicy =
         .appPrivatePrototype
@@ -167,91 +167,72 @@ public actor SQLiteObservationStore:
         return try rows.map(makeObservation)
     }
 
-    public func embeddingCandidates(
+    public func rankedObservations(
         in scope: MemoryScope,
-        modelID: String
-    ) async throws -> [MemoryEmbeddingCandidate] {
-        let rows = try withStatement(
+        modelID: String,
+        rank: @Sendable ([MemorySearchCandidate]) throws -> [MemorySearchHit]
+    ) async throws -> [RetrievedMemoryObservation] {
+        // Every active memory is read only as far as ranking needs: no labels and no parsed times, which cost
+        // most of a full record (#370). The whole call runs in one actor turn without suspending, so no write
+        // lands between the candidate read and the reads of the chosen records.
+        let candidates = try withStatement(
             """
-            SELECT
-                o.id,
-                o.turn_id,
-                t.session_id,
-                t.sequence,
-                t.user_id,
-                t.character_id,
-                t.occurred_at,
-                t.text,
-                o.state,
-                o.created_at,
-                e.model_id,
-                e.dimension,
-                e.vector,
-                e.created_at
+            SELECT o.id, o.turn_id, t.session_id, t.text, t.occurred_at, e.dimension, e.vector
             FROM observations AS o
-            INNER JOIN conversation_turns AS t
-                ON t.id = o.turn_id
-            INNER JOIN observation_embeddings AS e
-                ON e.observation_id = o.id
-            WHERE t.user_id = ?
-              AND t.character_id = ?
-              AND o.state = 'active'
-              AND e.model_id = ?
-            ORDER BY t.occurred_at DESC, o.id ASC;
+            INNER JOIN conversation_turns AS t ON t.id = o.turn_id
+            INNER JOIN observation_embeddings AS e ON e.observation_id = o.id
+            WHERE t.user_id = ? AND t.character_id = ? AND o.state = 'active' AND e.model_id = ?;
             """
         ) { statement in
             try bind(scope.userID, at: 1, to: statement)
             try bind(scope.characterID, at: 2, to: statement)
             try bind(modelID, at: 3, to: statement)
-
-            var rows: [(ObservationRow, MemoryObservationEmbedding)] = []
+            var candidates: [MemorySearchCandidate] = []
             while true {
                 let result = sqlite3_step(statement)
-                if result == SQLITE_DONE {
-                    break
-                }
-                guard result == SQLITE_ROW else {
-                    throw statementError()
-                }
-                let row = try observationRow(from: statement)
-                let dimension = try positiveInteger(
-                    at: 11,
-                    from: statement,
-                    column: "dimension"
-                )
-                rows.append(
-                    (
-                        row,
-                        MemoryObservationEmbedding(
-                            observationID: row.observationID,
-                            modelID: try text(
-                                at: 10,
-                                from: statement,
-                                column: "model_id"
-                            ),
-                            vector: try vector(
-                                at: 12,
-                                dimension: dimension,
-                                from: statement
-                            ),
-                            createdAt: try date(
-                                at: 13,
-                                from: statement,
-                                column: "embedding_created_at"
-                            )
-                        )
-                    )
-                )
+                if result == SQLITE_DONE { break }
+                guard result == SQLITE_ROW else { throw statementError() }
+                candidates.append(MemorySearchCandidate(
+                    observationID: try text(at: 0, from: statement, column: "observation_id"),
+                    turnID: try text(at: 1, from: statement, column: "turn_id"),
+                    sessionID: try text(at: 2, from: statement, column: "session_id"),
+                    rawText: try text(at: 3, from: statement, column: "text"),
+                    occurredAtKey: try text(at: 4, from: statement, column: "occurred_at"),
+                    vector: try vector(at: 6, dimension: try positiveInteger(at: 5, from: statement, column: "dimension"),
+                                       from: statement)))
+            }
+            return candidates
+        }
+        return try rank(candidates).enumerated().map { index, hit in
+            RetrievedMemoryObservation(observation: try activeObservation(id: hit.observationID, in: scope),
+                                       score: hit.score, rank: index + 1)
+        }
+    }
+
+    private func activeObservation(id: String, in scope: MemoryScope) throws -> MemoryObservation {
+        let rows = try withStatement(
+            """
+            SELECT o.id, o.turn_id, t.session_id, t.sequence, t.user_id,
+                   t.character_id, t.occurred_at, t.text, o.state, o.created_at
+            FROM observations AS o
+            INNER JOIN conversation_turns AS t ON t.id = o.turn_id
+            WHERE o.id = ? AND t.user_id = ? AND t.character_id = ? AND o.state = 'active';
+            """
+        ) { statement in
+            try bind(id, at: 1, to: statement)
+            try bind(scope.userID, at: 2, to: statement)
+            try bind(scope.characterID, at: 3, to: statement)
+            var rows: [ObservationRow] = []
+            while true {
+                let result = sqlite3_step(statement)
+                if result == SQLITE_DONE { break }
+                guard result == SQLITE_ROW else { throw statementError() }
+                rows.append(try observationRow(from: statement))
             }
             return rows
         }
-
-        return try rows.map { row, embedding in
-            MemoryEmbeddingCandidate(
-                observation: try makeObservation(row),
-                embedding: embedding
-            )
-        }
+        guard rows.count == 1 else { throw SQLiteObservationStoreError.unknownObservation(id) }
+        return try makeObservation(rows[0])
     }
 
     public func markDeleted(

@@ -112,7 +112,10 @@ actor ChatTestRuntime: ChatInferenceRuntime {
         modelPreparationCount += 1
         if let modelLoadFailure { throw modelLoadFailure }
     }
-    func startConversation(configuration: ConversationConfiguration) {}
+    private(set) var startedConversations: [ConversationConfiguration] = []
+    func startConversation(configuration: ConversationConfiguration) {
+        startedConversations.append(configuration)
+    }
     func prepareDialogue(input: DialoguePromptInput, policy: DialoguePromptPolicy,
                          thinkingEnabled: Bool) async throws -> PreparedDialogue {
         if let preparationFailure { throw preparationFailure }
@@ -135,7 +138,9 @@ actor ChatTestRuntime: ChatInferenceRuntime {
     }
     func generateIsolated(systemPrompt: String, userMessage: String, sampling: SLMConfiguration.Sampling?,
                           thinkingEnabled: Bool?, maxOutputTokens: Int?) -> String { "" }
-    func generateDiary(systemPrompt: String, userMessage: String) throws -> String {
+    private(set) var diaryCharacterIDs: [String] = []
+    func generateDiary(characterID: DialogueCharacterID, systemPrompt: String, userMessage: String) throws -> String {
+        diaryCharacterIDs.append(characterID.value)
         diaryGenerationCount += 1
         if let diaryFailure { throw diaryFailure }
         return "{\"title\":\"하루\",\"body\":\"쉬었어요.\"}"
