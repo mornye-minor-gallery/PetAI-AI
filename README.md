@@ -4,7 +4,7 @@ AI·SW 마에스트로 서울 제17기
 
 2026.04 ~ 2026.11 / 온디바이스 AI 개발
 
-[App Store](https://apps.apple.com/kr/app/id6796253174) · [Google Play](https://play.google.com/store/apps/details?id=com.byeolmuri.app)
+[App Store](https://apps.apple.com/kr/app/%EB%B3%84%EB%AC%B4%EB%A6%AC/id6796253174) · [Google Play](https://play.google.com/store/apps/details?id=com.byeolmuri.app)
 
 ## 프로젝트 개요
 

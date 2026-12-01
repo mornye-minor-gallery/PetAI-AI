@@ -341,8 +341,8 @@
       "unsigned_simulator_lab_build": "pull request CI",
       "native_ios_build": "pull request CI",
       "native_provenance": "unchanged dependency pins",
-      "cached_session_stub": "pull request CI",
-      "android_native_cross_build": "unverified",
+      "cached_session_stub": "passed with headers from the pinned source",
+      "android_native_cross_build": "see pull request verification",
       "physical_device_and_model_inference": "unverified"
     }
   }
